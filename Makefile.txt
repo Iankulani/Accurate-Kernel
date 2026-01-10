@@ -1,0 +1,51 @@
+# Cross compiler
+CC = i686-elf-gcc
+AS = nasm
+LD = i686-elf-ld
+
+# Flags
+CFLAGS = -std=gnu99 -ffreestanding -O2 -Wall -Wextra
+CPPFLAGS = -ffreestanding -O2 -Wall -Wextra -fno-exceptions -fno-rtti
+ASFLAGS = -f elf32
+LDFLAGS = -T linker.ld -nostdlib
+
+# Objects
+BOOT_OBJ = boot/boot.o
+KERNEL_OBJS = \
+    kernel/kernel.o \
+    kernel/start.o \
+    drivers/serial.o \
+    drivers/network.o \
+    drivers/telegram.o \
+    lib/c_interface.o \
+    lib/cpp_interface.o
+
+all: telegram_kernel.iso
+
+telegram_kernel.iso: telegram_kernel.bin
+    mkdir -p iso/boot/grub
+    cp telegram_kernel.bin iso/boot/
+    cp grub.cfg iso/boot/grub/
+    grub-mkrescue -o telegram_kernel.iso iso
+
+telegram_kernel.bin: $(KERNEL_OBJS) $(BOOT_OBJ)
+    $(LD) $(LDFLAGS) -o $@ $^
+
+%.o: %.c
+    $(CC) $(CFLAGS) -c $< -o $@
+
+%.o: %.cpp
+    $(CC) $(CPPFLAGS) -c $< -o $@
+
+%.o: %.asm
+    $(AS) $(ASFLAGS) $< -o $@
+
+boot/boot.o: boot/boot.asm
+    nasm -f bin $< -o $@
+
+clean:
+    rm -f *.o *.bin *.iso
+    rm -rf iso/
+
+run: telegram_kernel.iso
+    qemu-system-i386 -cdrom telegram_kernel.iso
